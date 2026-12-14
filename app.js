@@ -634,6 +634,21 @@ function refresh() { weekFix(); gate();
   ({ painel, semanal, projetos, provas, roteiros, informa, equipe, acessos })[view]();
   if (READONLY) { $$('#plist textarea, #redit textarea, #redit input, #ibody [data-o], #dgForm input, #dgForm textarea, #upBtn, #upFile').forEach(x => x.disabled = true); } }
 addEventListener('hashchange', route);
+if (window.CBB_AUTH) $('#trocaSenha').style.display = '';
+$('#trocaSenha').onclick = () => lock(`<h2>Trocar senha</h2><p class="mut" style="margin:0 0 16px">Escolha uma senha nova, só sua.</p>
+  <form id="tsForm" class="rf"><label class="f">Nova senha<input type="password" id="tsA" autocomplete="new-password" minlength="8" required></label>
+  <label class="f">Repita a senha<input type="password" id="tsB" autocomplete="new-password" minlength="8" required></label>
+  <p class="small mut" style="margin:0">Mínimo de 8 caracteres, com letras e números.</p>
+  <p class="small" id="tsMsg" style="margin:0;color:var(--warn);min-height:18px"></p>
+  <button class="btn" type="submit" style="width:100%;justify-content:center">Salvar nova senha</button></form>
+  <button class="btn g sm" id="tsVoltar" style="margin-top:14px">Voltar</button>`);
+$('#auth').addEventListener('click', e => { if (e.target.id === 'tsVoltar') enter(ME); });
+$('#auth').addEventListener('submit', async e => { if (e.target.id !== 'tsForm') return; e.preventDefault();
+  const a = $('#tsA').value, b = $('#tsB').value, m = $('#tsMsg');
+  if (a.length < 8 || !/[A-Za-z]/.test(a) || !/\d/.test(a)) { m.textContent = 'A senha precisa ter 8 caracteres ou mais, com letras e números.'; return; }
+  if (a !== b) { m.textContent = 'As senhas não são iguais.'; return; }
+  m.textContent = 'Salvando…'; const r = await CBB_AUTH.trocarSenha(a); if (r.erro) { m.textContent = r.erro; return; }
+  toast('Senha trocada.'); enter(ME); });
 $('#sair').onclick = () => { if (window.CBB_AUTH) { CBB_AUTH.signOut().finally(() => location.reload()); return; } AUTHED = false; LOGIN = ''; sess.clear(); ME = ''; login(); };
 route();
 
@@ -658,7 +673,7 @@ const lock = html => { document.body.classList.add('locked'); const L = window.C
     <ul><li>Planejamento semanal e roteiros de estudo</li><li>Cronograma de provas e diagnósticas</li><li>Batista Informa em PDF, no padrão do Colégio</li></ul>
     <span class="yb" aria-hidden="true"></span></div>
     <div class="lgR"><div class="lgC">${PREVIEW ? '<p class="pill b" style="margin:0 0 12px">Pré-visualização da tela de entrada</p>' : ''}${html}
-    <p class="small mut" style="margin:18px 0 0">${window.CBB_AUTH ? 'Entre com a sua conta Microsoft. Depois do primeiro acesso, a Coordenação libera as suas turmas.' : 'Depois do primeiro acesso, a Coordenação libera as suas turmas. A senha fica guardada criptografada.'}</p>
+    <p class="small mut" style="margin:18px 0 0">Depois do primeiro acesso, a Coordenação libera as suas turmas. A senha fica guardada criptografada.</p>
     ${window.CBB_AUTH && !PREVIEW && UID ? '<button class="btn g sm" id="msSair" style="margin-top:12px">Sair / trocar de conta</button>' : ''}
     ${PREVIEW ? '<button class="btn g" id="lgVoltar" style="margin-top:14px">Voltar para a plataforma</button>' : ''}</div></div></div>`; };
 const lockMsg = (t, txt) => lock(`<h2>${esc(t)}</h2>${txt ? `<p class="mut">${esc(txt)}</p>` : ''}`);
@@ -668,7 +683,7 @@ const papelTxt = () => quem() === ANA && ADMIN ? 'Coordenadora · gestora' : OWN
 function ready(me) { if (AUTHED) enter(me); else login(); }
 
 /* ---------- login com e-mail e senha ---------- */
-let AUTHED = false, IDOK = false;
+let AUTHED = false, IDOK = false, PENDPED = null;
 const SESS = 'cbb-sessao', HORAS = 8;
 const sess = { ok() { try { const x = JSON.parse(sessionStorage.getItem(SESS) || 'null'); return !!x && x.uid === UID && x.exp > Date.now(); } catch (e) { return false; } },
   set() { try { sessionStorage.setItem(SESS, JSON.stringify({ uid: UID, login: LOGIN, exp: Date.now() + HORAS * 3600e3 })); } catch (e) {} },
@@ -681,14 +696,8 @@ async function hashSenha(senha, saltB64, iter) {
   return b64(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, key, 256));
 }
 const tent = { get() { try { return JSON.parse(localStorage.getItem('cbb-tent') || '{"n":0,"t":0}'); } catch (e) { return { n: 0, t: 0 }; } }, set(v) { try { localStorage.setItem('cbb-tent', JSON.stringify(v)); } catch (e) {} } };
-function loginMs(msg) {
-  lock(`<h2>Entrar</h2><p class="mut" style="margin:0 0 18px">Use a sua conta Microsoft.</p>
-    <button class="btn" id="msEntrar" style="width:100%;justify-content:center;gap:10px"><svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true"><rect width="10" height="10" fill="#f25022"/><rect x="11" width="10" height="10" fill="#7fba00"/><rect y="11" width="10" height="10" fill="#00a4ef"/><rect x="11" y="11" width="10" height="10" fill="#ffb900"/></svg>Entrar com Microsoft</button>
-    <p class="small" style="margin:12px 0 0;color:var(--warn);min-height:18px">${esc(msg || '')}</p>`);
-}
 function login(msg) {
-  if (window.CBB_AUTH) return loginMs(msg);
-  lock(`<h2>Entrar</h2><p class="mut" style="margin:0 0 16px">Use seu e-mail institucional e sua senha.</p>
+  lock(`<h2>Entrar</h2><p class="mut" style="margin:0 0 16px">Use seu e-mail e sua senha.</p>
     <form id="lgForm" class="rf" autocomplete="on"><label class="f">E-mail<input type="email" id="lgEmail" autocomplete="username" placeholder="seu e-mail" required></label>
     <label class="f">Senha<input type="password" id="lgSenha" autocomplete="current-password" required></label>
     <p class="small" id="lgMsg" style="margin:0;color:var(--warn);min-height:18px">${esc(msg || '')}</p>
@@ -697,7 +706,7 @@ function login(msg) {
 }
 function criar(msg) {
   const opts = TEAM.slice().sort((a,b) => a.full.localeCompare(b.full)).map(t => `<option value="${t.id}">${esc(t.full)}</option>`).join('');
-  lock(`<h2>Primeiro acesso</h2><p class="mut" style="margin:0 0 16px">Selecione seu nome, confirme seu e-mail institucional e crie sua senha.</p>
+  lock(`<h2>Primeiro acesso</h2><p class="mut" style="margin:0 0 16px">Selecione seu nome, confirme seu e-mail e crie sua senha.</p>
     <form id="crForm" class="rf"><label class="f">Quem é você?<select class="f" id="crQuem"><option value="">Selecione seu nome…</option>${ADMIN ? '<option value="coord">Coordenação</option>' : ''}${opts}<option value="novo">Não encontrei meu nome</option></select></label>
     <label class="f" id="crNovoW" style="display:none">Nome completo<input type="text" id="crNovo" maxlength="120"></label>
     <label class="f">E-mail<input type="email" id="crEmail" autocomplete="username" placeholder="seu e-mail" required></label>
@@ -722,6 +731,11 @@ $('#auth').addEventListener('submit', async e => {
   e.preventDefault(); if (PREVIEW) { toast('Pré-visualização: nada foi enviado.'); return; }
   if (e.target.id === 'lgForm') {
     const t = tent.get(); if (t.n >= 5 && Date.now() - t.t < 5 * 60e3) { $('#lgMsg').textContent = 'Muitas tentativas. Aguarde 5 minutos.'; return; }
+    if (window.CBB_AUTH) { const em = $('#lgEmail').value.trim().toLowerCase();
+      if (!DOM.test(em)) { $('#lgMsg').textContent = 'Digite um e-mail válido.'; return; }
+      $('#lgMsg').textContent = 'Verificando…'; const r = await CBB_AUTH.signIn(em, $('#lgSenha').value);
+      if (r.erro) { tent.set({ n: (Date.now() - t.t < 5 * 60e3 ? t.n : 0) + 1, t: Date.now() }); $('#lgMsg').textContent = r.erro; return; }
+      tent.set({ n: 0, t: 0 }); return iniciar(); }
     const er = verificaEmail($('#lgEmail').value); if (er) { $('#lgMsg').textContent = er; return; }
     $('#lgMsg').textContent = 'Verificando…';
     try { const sn = await db.doc('senhas/' + UID).get();
@@ -736,10 +750,16 @@ $('#auth').addEventListener('submit', async e => {
     if (!ADMIN) {
       if (!qsel) { $('#crMsg').textContent = 'Selecione o seu nome.'; return; }
       if (qsel === 'novo' && !novo) { $('#crMsg').textContent = 'Escreva seu nome completo.'; return; } }
-    const er = verificaEmail($('#crEmail').value); if (er) { $('#crMsg').textContent = er; return; }
+    const er = window.CBB_AUTH ? (DOM.test($('#crEmail').value.trim()) ? '' : 'Digite um e-mail válido.') : verificaEmail($('#crEmail').value); if (er) { $('#crMsg').textContent = er; return; }
     const a = $('#crSenha').value, b = $('#crSenha2').value;
     if (a.length < 8 || !/[A-Za-z]/.test(a) || !/\d/.test(a)) { $('#crMsg').textContent = 'A senha precisa ter 8 caracteres ou mais, com letras e números.'; return; }
     if (a !== b) { $('#crMsg').textContent = 'As senhas não são iguais.'; return; }
+    if (window.CBB_AUTH) { $('#crMsg').textContent = 'Criando…';
+      const r = await CBB_AUTH.signUp($('#crEmail').value.trim().toLowerCase(), a);
+      if (r.erro) { $('#crMsg').textContent = r.erro; return; }
+      PENDPED = qsel ? { ra, teamId: qsel === 'novo' ? '' : qsel, nomeInformado: qsel === 'novo' ? novo : '', funcao: (TEAM.find(t => t.id === qsel) || {}).f || 'Professora', obs: '' } : null;
+      if (r.confirmar) return login('Enviamos um link de confirmação para o seu e-mail. Confirme e depois entre aqui.');
+      toast('Senha criada.'); return iniciar(); }
     try { const sn = await db.doc('senhas/' + UID).get();
       if (sn.exists) { $('#crMsg').textContent = 'Você já tem uma senha. Para trocar, peça à Coordenação para redefinir.'; return; }
       const salt = b64(crypto.getRandomValues(new Uint8Array(16))), iter = 210000;
@@ -779,6 +799,8 @@ function decide() {
     enter(me); return; }
   ME = '';
   if (ACESSO && ACESSO.status === 'bloqueado') return lockMsg('Seu acesso está suspenso', 'Fale com a Coordenação Pedagógica (prof.anaflavia@redebatista.edu.br).');
+  if (!PEDIDO && !ACESSO && PENDPED) { const ped = Object.assign({ uid: UID, em: Date.now() }, PENDPED); PENDPED = null;
+    db.doc('pedidos/' + UID).set(ped).then(() => { PEDIDO = ped; decide(); }, () => cadastro()); return lockMsg('Enviando seu cadastro…'); }
   if (PEDIDO) return lockMsg('Cadastro enviado', `Recebemos seu pedido em ${hm(PEDIDO.em)}. Assim que a Coordenação liberar, a plataforma abre sozinha nesta página, já com as suas turmas.`);
   cadastro();
 }
@@ -795,10 +817,9 @@ $('#auth').addEventListener('change', e => { if (e.target.id === 'crQuem') { $('
   if (e.target.id === 'cdNome') { $('#cdNovoW').style.display = e.target.value === 'novo' ? '' : 'none'; } });
 $('#auth').addEventListener('click', async e => {
   if (e.target.id === 'msSair') { CBB_AUTH.signOut().finally(() => location.reload()); return; }
-  if (e.target.closest('#msEntrar')) { if (PREVIEW) { toast('Pré-visualização.'); return; } CBB_AUTH.signIn(); return; }
   if (e.target.id === 'lgCriar') { criar(); return; }
   if (e.target.id === 'lgVoltarLogin') { login(); return; }
-  if (e.target.id === 'lgEsqueci') { const m = $('#lgMsg'); if (m) { m.style.color = 'var(--ink)'; m.textContent = 'Peça à Coordenação para redefinir sua senha na aba Acessos. Depois, use “Primeiro acesso” para criar uma nova.'; } return; }
+  if (e.target.id === 'lgEsqueci') { const m = $('#lgMsg'); if (m) { m.style.color = 'var(--ink)'; m.textContent = window.CBB_AUTH ? 'Peça à Coordenação: ela gera uma senha provisória para você na aba Acessos. Depois de entrar, troque a senha no botão “Trocar senha”.' : 'Peça à Coordenação para redefinir sua senha na aba Acessos. Depois, use “Primeiro acesso” para criar uma nova.'; } return; }
   if (e.target.id === 'lgVoltar') { enter('coord'); return; }
   if (e.target.id !== 'cdEnviar') return;
   if (PREVIEW) { toast('Pré-visualização: nada foi enviado.'); return; }
@@ -832,7 +853,7 @@ async function acessos() {
     ${act.length ? act.map(a => `<div class="fi" style="grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;margin-top:10px" data-u="${esc(a.uid)}"><span>${who(a.uid)}</span>
       <span class="small">${a.papel === 'coordenacao' ? '<b>Coordenação</b> · vê e edita todas as turmas' : `<b>${esc(TN[a.ra] || a.ra)}</b> · RA ${esc(a.ra)}<br>${esc(turmas(a.ra))}`}<br>
         <span style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0"><select class="f" data-nivel style="width:auto">${NIVEIS(a.papel)}</select><button class="btn g sm" data-salvanivel>Salvar nível</button></span><span class="pill ${a.status==='ativo'?'ok':'no'}">${a.status === 'ativo' ? 'Ativo' : 'Suspenso'}</span> <span class="mut">liberado em ${hm(a.em)}</span></span>
-      <span style="display:grid;gap:6px">${window.CBB_AUTH ? '' : SENHAS.has(a.uid) ? '<button class="btn g sm" data-reset>Redefinir senha</button>' : '<span class="small mut">sem senha criada</span>'}<button class="btn g sm" data-sus>${a.status === 'ativo' ? 'Suspender' : 'Reativar'}</button><button class="btn g sm" data-rem style="color:var(--warn)">Remover</button></span></div>`).join('') : '<p class="mut">Ninguém liberado ainda.</p>'}</div>`;
+      <span style="display:grid;gap:6px">${window.CBB_AUTH || SENHAS.has(a.uid) ? '<button class="btn g sm" data-reset>Redefinir senha</button>' : '<span class="small mut">sem senha criada</span>'}<button class="btn g sm" data-sus>${a.status === 'ativo' ? 'Suspender' : 'Reativar'}</button><button class="btn g sm" data-rem style="color:var(--warn)">Remover</button></span></div>`).join('') : '<p class="mut">Ninguém liberado ainda.</p>'}</div>`;
 }
 $('#acBody').addEventListener('change', e => { if (e.target.matches('[data-ra]')) e.target.closest('.fi').querySelector('[data-novo]').style.display = e.target.value === 'novo' ? 'flex' : 'none'; });
 $('#acBody').addEventListener('click', async e => {
@@ -855,6 +876,13 @@ $('#acBody').addEventListener('click', async e => {
     else if (e.target.matches('[data-salvanivel]')) { const { id: _i, ...a } = ACESSOS.get(uid), papel = row.querySelector('[data-nivel]').value;
       if (papel !== 'coordenacao' && !a.ra) { toast('Vincule a pessoa a uma professora antes.'); return; }
       await db.doc('acessos/' + uid).set({ ...a, papel, porId: UID, em: Date.now() }); toast('Nível de acesso atualizado.'); }
+    else if (e.target.matches('[data-reset]') && window.CBB_AUTH) { if (e.target.dataset.k !== '1') { e.target.dataset.k = '1'; e.target.textContent = 'Confirmar'; return; }
+      const ab = 'abcdefghjkmnpqrstuvwxyz', rnd = n => [...crypto.getRandomValues(new Uint8Array(n))];
+      const nova = 'Cbb-' + rnd(4).map(x => ab[x % ab.length]).join('') + rnd(4).map(x => x % 10).join('');
+      const r = await CBB_AUTH.redefinir(uid, nova); if (r.erro) { toast(r.erro); return; }
+      const box = document.createElement('span'); box.className = 'small'; box.style.cssText = 'grid-column:1/-1;background:var(--soft,#eef3fb);padding:8px 12px;border-radius:12px';
+      box.innerHTML = 'Senha provisória: <b style="user-select:all;letter-spacing:.5px">' + nova + '</b> · entregue à professora; ela troca em “Trocar senha” depois de entrar.';
+      row.appendChild(box); e.target.remove(); return; }
     else if (e.target.matches('[data-reset]')) { if (e.target.dataset.k !== '1') { e.target.dataset.k = '1'; e.target.textContent = 'Confirmar'; return; } await db.doc('senhas/' + uid).delete(); toast('Senha apagada. A pessoa cria uma nova em “Primeiro acesso”.'); }
     else if (e.target.matches('[data-rec]')) { if (e.target.dataset.k !== '1') { e.target.dataset.k = '1'; e.target.textContent = 'Confirmar'; return; } await db.doc('pedidos/' + uid).delete(); toast('Pedido recusado.'); }
     else if (e.target.matches('[data-sus]')) { const { id: _i, ...a } = ACESSOS.get(uid); await db.doc('acessos/' + uid).set({ ...a, status: a.status === 'ativo' ? 'bloqueado' : 'ativo', porId: UID, em: Date.now() }); }
@@ -876,7 +904,7 @@ function startData() {
   subSem();
   claude.use('assets').then(a => { assets = a; if (view === 'roteiros' && S.serie === '1') diagView(); }).catch(() => {});
 }
-(async () => {
+async function iniciar() {
   lockMsg('Verificando seu acesso…');
   if (!window.claude) return lockMsg(window.CBB_CONFIG ? 'Plataforma não configurada' : 'Acesso restrito', window.CBB_CONFIG ? 'Preencha o endereço e a chave do Supabase em config.js.' : 'Abra esta página pelo link do claude.ai.');
   if (window.CBB_AUTH && !(await CBB_AUTH.session())) return login();
@@ -890,5 +918,6 @@ function startData() {
     LOGIN = EMAIL; AUTHED = true; return proceed(); }
   if (UID && sess.ok()) { LOGIN = sess.login(); AUTHED = true; return proceed(); }
   login();
-})();
+}
+iniciar();
 }

@@ -21,7 +21,8 @@ drop trigger if exists docs_tocar on public.docs;
 create trigger docs_tocar before insert or update on public.docs for each row execute function public.tocar();
 
 -- Gestão (acesso total) e perfis (nome e e-mail de quem entrou, para a aba Acessos)
-create table if not exists public.admins (email text primary key);
+create table if not exists public.admins (email text primary key, uid uuid unique);
+alter table public.admins add column if not exists uid uuid unique;
 create table if not exists public.perfis (
   uid uuid primary key references auth.users on delete cascade,
   email text, nome text, atualizado_em timestamptz default now()
@@ -34,7 +35,8 @@ create or replace function public.email_atual() returns text language sql stable
 create or replace function public.dominio_ok() returns boolean language sql stable as $$
   select auth.uid() is not null $$;
 create or replace function public.is_admin() returns boolean language sql stable security definer set search_path = public as $$
-  select public.dominio_ok() and exists (select 1 from public.admins where lower(email) = public.email_atual()) $$;
+  -- vale a CONTA (uid) vinculada pelo painel do Supabase, e não só o e-mail: assim ninguém vira gestor criando conta com o e-mail da Ana
+  select public.dominio_ok() and exists (select 1 from public.admins where uid = auth.uid() and lower(email) = public.email_atual()) $$;
 create or replace function public.meu_acesso() returns jsonb language sql stable security definer set search_path = public as $$
   select data from public.docs where path = 'acessos/' || auth.uid()::text and data->>'status' = 'ativo' $$;
 create or replace function public.ativo() returns boolean language sql stable as $$
@@ -115,3 +117,16 @@ create policy anexos_enviar on storage.objects for insert to authenticated with 
   and (storage.foldername(name))[1] = auth.uid()::text);
 drop policy if exists anexos_apagar on storage.objects;
 create policy anexos_apagar on storage.objects for delete to authenticated using (bucket_id = 'uploads' and (owner = auth.uid() or public.is_admin()));
+
+-- ---------- redefinição de senha pela gestão ----------
+-- A Ana (ou outro gestor) define uma senha provisória para uma professora; contas de gestão não podem ser alteradas por aqui.
+create or replace function public.redefinir_senha(alvo uuid, nova text) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.is_admin() then raise exception 'sem permissão' using errcode = '42501'; end if;
+  if exists (select 1 from public.admins where uid = alvo) and alvo <> auth.uid() then raise exception 'conta de gestão' using errcode = '42501'; end if;
+  if length(coalesce(nova, '')) < 8 then raise exception 'senha curta'; end if;
+  update auth.users set encrypted_password = extensions.crypt(nova, extensions.gen_salt('bf')), updated_at = now() where id = alvo;
+end $$;
+revoke all on function public.redefinir_senha(uuid, text) from public, anon;
+grant execute on function public.redefinir_senha(uuid, text) to authenticated;

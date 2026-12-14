@@ -6,23 +6,35 @@
     console.error('Configure supabaseUrl e supabaseAnonKey em config.js');
     return;
   }
-  const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: true } });
+  // a sessão fica só nesta aba: ao fechar o navegador, é preciso entrar de novo
+  const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, storage: window.sessionStorage, detectSessionInUrl: false } });
   const T = 'docs', BUCKET = 'uploads';
   const parent = p => p.split('/').slice(0, -1).join('/');
   const err = e => { const m = String((e && (e.message || e.code)) || e); const x = new Error(m); x.code = /row-level security|permission|violates|42501/i.test(m) ? 'invalid_argument' : 'unavailable'; return x; };
   const meta = { fromCache: false, hasPendingWrites: false };
   const snapDoc = (path, row) => ({ id: path.split('/').pop(), exists: !!row, data: () => (row ? row.data : undefined), metadata: meta });
 
-  /* ---------- sessão (login Microsoft) ---------- */
+  /* ---------- sessão (e-mail e senha do Supabase) ---------- */
   let sessionP = null;
-  const session = () => sessionP || (sessionP = sb.auth.getSession().then(r => {
-    const s = r.data && r.data.session;
-    if (s && /[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
-    return s || null;
-  }));
+  const session = () => sessionP || (sessionP = sb.auth.getSession().then(r => (r.data && r.data.session) || null));
+  const msg = e => { const m = String((e && e.message) || e || '');
+    if (/invalid login credentials/i.test(m)) return 'E-mail ou senha incorretos.';
+    if (/email not confirmed/i.test(m)) return 'Confirme seu e-mail pelo link que enviamos e depois entre.';
+    if (/already registered|already exists/i.test(m)) return 'Este e-mail já tem cadastro. Use “Entrar” ou peça à Coordenação para redefinir a senha.';
+    if (/rate limit|too many/i.test(m)) return 'Muitas tentativas. Aguarde alguns minutos.';
+    if (/password/i.test(m)) return 'A senha não foi aceita: use 8 caracteres ou mais, com letras e números.';
+    return 'Não foi possível concluir agora. Tente de novo.'; };
   window.CBB_AUTH = {
     session,
-    signIn: () => sb.auth.signInWithOAuth({ provider: 'azure', options: { scopes: 'email openid profile', redirectTo: location.origin + location.pathname } }),
+    async signIn(email, senha) { const { data, error } = await sb.auth.signInWithPassword({ email, password: senha });
+      if (error) return { erro: msg(error) }; sessionP = Promise.resolve(data.session); return { ok: true }; },
+    async signUp(email, senha) { const { data, error } = await sb.auth.signUp({ email, password: senha });
+      if (error) return { erro: msg(error) };
+      if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) return { erro: msg('already registered') };
+      if (!data.session) return { confirmar: true };
+      sessionP = Promise.resolve(data.session); return { ok: true }; },
+    async trocarSenha(nova) { const { error } = await sb.auth.updateUser({ password: nova }); return error ? { erro: msg(error) } : { ok: true }; },
+    async redefinir(uid, nova) { const { error } = await sb.rpc('redefinir_senha', { alvo: uid, nova }); return error ? { erro: /gest/.test(error.message) ? 'Contas de gestão só podem ser alteradas pelo painel do Supabase.' : 'Não foi possível redefinir agora.' } : { ok: true }; },
     signOut: () => sb.auth.signOut()
   };
 
