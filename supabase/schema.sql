@@ -30,8 +30,9 @@ create table if not exists public.perfis (
 -- ---------- funções de permissão ----------
 create or replace function public.email_atual() returns text language sql stable as $$
   select lower(coalesce(auth.jwt()->>'email', '')) $$;
+-- Sem restrição de domínio: qualquer conta que entrar pode pedir acesso; quem libera é a gestão.
 create or replace function public.dominio_ok() returns boolean language sql stable as $$
-  select public.email_atual() like '%@redebatista.edu.br' $$;
+  select auth.uid() is not null $$;
 create or replace function public.is_admin() returns boolean language sql stable security definer set search_path = public as $$
   select public.dominio_ok() and exists (select 1 from public.admins where lower(email) = public.email_atual()) $$;
 create or replace function public.meu_acesso() returns jsonb language sql stable security definer set search_path = public as $$

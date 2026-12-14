@@ -9,7 +9,7 @@ Plataforma das professoras da Educação Infantil e dos Anos Iniciais (2027) par
 Ela é um site estático: HTML, CSS e JavaScript, sem etapa de build. Tem três peças:
 - **Vercel:** publica o site.
 - **Supabase:** guarda os dados, faz o login e guarda os anexos.
-- **Microsoft 365:** o login com a conta @redebatista.edu.br.
+- **Microsoft:** o login com a conta Microsoft da pessoa.
 
 ## Estrutura
 
@@ -37,14 +37,14 @@ Ela é um site estático: HTML, CSS e JavaScript, sem etapa de build. Tem três 
 
 ### 2. Microsoft 365 (feito pela TI da Rede Batista)
 1. No portal do Azure (Microsoft Entra ID), abra **App registrations > New registration**.
-   - Tipo de conta: **Accounts in this organizational directory only** (somente a Rede Batista).
+   - Tipo de conta: **Accounts in any organizational directory and personal Microsoft accounts** (qualquer conta Microsoft; quem libera o acesso é a gestão).
    - Redirect URI (Web): `https://SEU-PROJETO.supabase.co/auth/v1/callback`
 2. Em **Certificates & secrets**, crie um **Client secret**.
 3. Anote o **Application (client) ID** e o **Directory (tenant) ID**.
 
 ### 3. Ligar o login Microsoft no Supabase
 1. Em **Authentication > Providers > Azure**: ative a opção e cole o Client ID e o Secret.
-   - Em **Azure Tenant URL**, use `https://login.microsoftonline.com/ID-DO-TENANT`. Assim, só contas da Rede Batista conseguem entrar.
+   - Em **Azure Tenant URL**, use `https://login.microsoftonline.com/common` (qualquer conta Microsoft).
 2. Em **Authentication > URL Configuration**:
    - **Site URL**: o endereço da Vercel (ex.: `https://planejamento-cbb.vercel.app`).
    - **Redirect URLs**: o mesmo endereço.
@@ -55,7 +55,7 @@ Ela é um site estático: HTML, CSS e JavaScript, sem etapa de build. Tem três 
 3. Clique em **Deploy**. Depois, volte ao passo 3 e confirme o endereço final.
 
 ## Como funciona o acesso
-- **Entrada:** a pessoa entra com a conta Microsoft. Só passa e-mail @redebatista.edu.br, e só da organização, se o tenant estiver configurado.
+- **Entrada:** a pessoa entra com a conta Microsoft. Não há restrição de domínio de e-mail: qualquer conta pode pedir acesso, mas só vê alguma coisa depois que a gestão libera.
 - **Primeiro acesso:** ela seleciona o próprio nome. O pedido aparece para a gestão na aba **Acessos**.
 - **Níveis de acesso:**
   - Professora: edita só as próprias turmas e componentes.

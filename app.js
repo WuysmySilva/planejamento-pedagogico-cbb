@@ -112,7 +112,7 @@ const PROVAS = new Map(), SEM = new Map(), ROT = new Map(), INF = new Map(), DIA
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e) { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e) {} } };
 let ME = '', PREVIEW = false, READONLY = false;
 /* ---------- segurança ---------- */
-const ANA = 'prof.anaflavia@redebatista.edu.br', DOM = /@redebatista\.edu\.br$/i;
+const ANA = 'prof.anaflavia@redebatista.edu.br', DOM = /^[^@\s]+@[^@\s]+\.[^@\s]+$/; /* qualquer e-mail válido: sem restrição de domínio */
 let LOGIN = '', USER = null, UID = null, EMAIL = '', ADMIN = false, OWNER = false, ACESSO, PEDIDO, NOMEMEU = '';
 const ACESSOS = new Map(), PEDIDOS = new Map(), COORD = new Map(), SENHAS = new Map();
 const adm = () => ADMIN && ME === 'coord';
@@ -658,7 +658,7 @@ const lock = html => { document.body.classList.add('locked'); const L = window.C
     <ul><li>Planejamento semanal e roteiros de estudo</li><li>Cronograma de provas e diagnósticas</li><li>Batista Informa em PDF, no padrão do Colégio</li></ul>
     <span class="yb" aria-hidden="true"></span></div>
     <div class="lgR"><div class="lgC">${PREVIEW ? '<p class="pill b" style="margin:0 0 12px">Pré-visualização da tela de entrada</p>' : ''}${html}
-    <p class="small mut" style="margin:18px 0 0">${window.CBB_AUTH ? 'Acesso exclusivo para contas Microsoft @redebatista.edu.br. Depois do primeiro acesso, a Coordenação libera as suas turmas.' : 'Acesso exclusivo para e-mails @redebatista.edu.br. O e-mail precisa ser o mesmo da sua conta conectada ao claude.ai, e a senha fica guardada criptografada.'}</p>
+    <p class="small mut" style="margin:18px 0 0">${window.CBB_AUTH ? 'Entre com a sua conta Microsoft. Depois do primeiro acesso, a Coordenação libera as suas turmas.' : 'Depois do primeiro acesso, a Coordenação libera as suas turmas. A senha fica guardada criptografada.'}</p>
     ${window.CBB_AUTH && !PREVIEW && UID ? '<button class="btn g sm" id="msSair" style="margin-top:12px">Sair / trocar de conta</button>' : ''}
     ${PREVIEW ? '<button class="btn g" id="lgVoltar" style="margin-top:14px">Voltar para a plataforma</button>' : ''}</div></div></div>`; };
 const lockMsg = (t, txt) => lock(`<h2>${esc(t)}</h2>${txt ? `<p class="mut">${esc(txt)}</p>` : ''}`);
@@ -682,14 +682,14 @@ async function hashSenha(senha, saltB64, iter) {
 }
 const tent = { get() { try { return JSON.parse(localStorage.getItem('cbb-tent') || '{"n":0,"t":0}'); } catch (e) { return { n: 0, t: 0 }; } }, set(v) { try { localStorage.setItem('cbb-tent', JSON.stringify(v)); } catch (e) {} } };
 function loginMs(msg) {
-  lock(`<h2>Entrar</h2><p class="mut" style="margin:0 0 18px">Use a sua conta Microsoft institucional (@redebatista.edu.br).</p>
+  lock(`<h2>Entrar</h2><p class="mut" style="margin:0 0 18px">Use a sua conta Microsoft.</p>
     <button class="btn" id="msEntrar" style="width:100%;justify-content:center;gap:10px"><svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true"><rect width="10" height="10" fill="#f25022"/><rect x="11" width="10" height="10" fill="#7fba00"/><rect y="11" width="10" height="10" fill="#00a4ef"/><rect x="11" y="11" width="10" height="10" fill="#ffb900"/></svg>Entrar com Microsoft</button>
     <p class="small" style="margin:12px 0 0;color:var(--warn);min-height:18px">${esc(msg || '')}</p>`);
 }
 function login(msg) {
   if (window.CBB_AUTH) return loginMs(msg);
   lock(`<h2>Entrar</h2><p class="mut" style="margin:0 0 16px">Use seu e-mail institucional e sua senha.</p>
-    <form id="lgForm" class="rf" autocomplete="on"><label class="f">E-mail institucional<input type="email" id="lgEmail" autocomplete="username" placeholder="nome@redebatista.edu.br" required></label>
+    <form id="lgForm" class="rf" autocomplete="on"><label class="f">E-mail<input type="email" id="lgEmail" autocomplete="username" placeholder="seu e-mail" required></label>
     <label class="f">Senha<input type="password" id="lgSenha" autocomplete="current-password" required></label>
     <p class="small" id="lgMsg" style="margin:0;color:var(--warn);min-height:18px">${esc(msg || '')}</p>
     <button class="btn" type="submit" style="width:100%;justify-content:center">Entrar</button></form>
@@ -700,7 +700,7 @@ function criar(msg) {
   lock(`<h2>Primeiro acesso</h2><p class="mut" style="margin:0 0 16px">Selecione seu nome, confirme seu e-mail institucional e crie sua senha.</p>
     <form id="crForm" class="rf"><label class="f">Quem é você?<select class="f" id="crQuem"><option value="">Selecione seu nome…</option>${ADMIN ? '<option value="coord">Coordenação</option>' : ''}${opts}<option value="novo">Não encontrei meu nome</option></select></label>
     <label class="f" id="crNovoW" style="display:none">Nome completo<input type="text" id="crNovo" maxlength="120"></label>
-    <label class="f">E-mail institucional<input type="email" id="crEmail" autocomplete="username" placeholder="nome@redebatista.edu.br" required></label>
+    <label class="f">E-mail<input type="email" id="crEmail" autocomplete="username" placeholder="seu e-mail" required></label>
     <label class="f">Nova senha<input type="password" id="crSenha" autocomplete="new-password" minlength="8" required></label>
     <label class="f">Repita a senha<input type="password" id="crSenha2" autocomplete="new-password" minlength="8" required></label>
     <p class="small mut" style="margin:0">Mínimo de 8 caracteres, com letras e números.</p>
@@ -711,9 +711,9 @@ function criar(msg) {
 /* verificação: o e-mail digitado precisa ser o da conta verificada no login do claude.ai e do domínio da Rede Batista */
 function verificaEmail(typed) {
   typed = String(typed || '').trim().toLowerCase();
-  if (!DOM.test(typed) && !OWNER) return 'Use um e-mail @redebatista.edu.br.';
-  if (!IDOK) return 'Não foi possível verificar sua conta. Abra o link pelo claude.ai, conectada com seu e-mail @redebatista.edu.br.';
-  if (OWNER && !EMAIL) return '';
+  if (!DOM.test(typed)) return 'Digite um e-mail válido.';
+  if (!IDOK) return 'Não foi possível identificar sua conta. Abra o link pelo claude.ai.';
+  if (!EMAIL) return '';
   if (typed !== EMAIL) return 'Este e-mail não corresponde à conta conectada' + (EMAIL ? ' (' + EMAIL + ')' : '') + '.';
   if (typed === ANA && !ADMIN) return 'Falta o acesso de gestora: a página precisa ser compartilhada com este e-mail como Editor.';
   return '';
@@ -819,15 +819,15 @@ async function acessos() {
   const opts = sel => TEAM.slice().sort((a,b) => a.n.localeCompare(b.n)).map(t => `<option value="${t.id}" ${t.id===sel?'selected':''}>${esc(t.n)} (RA ${t.id})</option>`).join('');
   const turmas = ra => SER.filter(s => Object.values(atr(s)).some(a => (a||[]).includes(ra))).map(s => LAB[s]).join(', ') || 'sem turma atribuída';
   $('#acBody').innerHTML = `<div class="card" style="margin-bottom:18px"><h3>Testar a entrada</h3><p class="small mut" style="margin:4px 0 10px">Veja as telas como uma professora vê. Para ver a plataforma com as turmas de uma professora, use “Visualizar como” no topo.</p>
-    <div class="bar" style="margin:0"><button class="btn g sm" data-prev="login">Tela de entrada</button>${window.CBB_AUTH ? '' : '<button class="btn g sm" data-prev="criar">Criar senha</button>'}<button class="btn g sm" data-prev="cadastro">Cadastro</button><button class="btn g sm" data-prev="espera">Aguardando liberação</button><button class="btn g sm" data-prev="bloq">E-mail fora do domínio</button></div></div>
+    <div class="bar" style="margin:0"><button class="btn g sm" data-prev="login">Tela de entrada</button>${window.CBB_AUTH ? '' : '<button class="btn g sm" data-prev="criar">Criar senha</button>'}<button class="btn g sm" data-prev="cadastro">Cadastro</button><button class="btn g sm" data-prev="espera">Aguardando liberação</button></div></div>
     <div class="card" style="margin-bottom:18px"><h3>Pedidos aguardando liberação (${ped.length})</h3>
     ${ped.length ? ped.map(p => { const ok = emailOk(p.uid); return `<div class="fi" style="grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;margin-top:10px" data-u="${esc(p.uid)}">
-      <span>${who(p.uid)}${ok === false ? '<br><span class="pill r">e-mail fora do domínio</span>' : ''}</span>
+      <span>${who(p.uid)}</span>
       <span class="small">Informou: <b>${esc(p.teamId ? (TN[p.teamId] || p.teamId) : p.nomeInformado)}</b>${p.ra ? ' · RA ' + esc(p.ra) : ''} · ${esc(p.funcao)}<br>${esc(p.obs || '')}
         <span style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"><select class="f" data-papel style="width:auto">${NIVEIS(/Coord/.test(p.funcao) ? 'coordenacao' : 'professora')}</select>
         <select class="f" data-ra style="width:auto"><option value="">Vincular à professora…</option>${opts(p.teamId)}<option value="novo">+ Cadastrar na equipe</option></select></span>
         <span data-novo style="display:none;gap:6px;flex-wrap:wrap;margin-top:6px"><input type="text" data-nn placeholder="Nome no roteiro" value="${esc(p.nomeInformado || '')}" style="width:auto"><input type="text" data-nr placeholder="RA (da planilha)" value="${esc(p.ra || '')}" style="width:auto"><input type="text" data-nf placeholder="Área (ex.: Regente)" style="width:auto"></span></span>
-      <span style="display:grid;gap:6px"><button class="btn sm" data-lib ${ok === false ? 'disabled' : ''}>Liberar</button><button class="btn g sm" data-rec>Recusar</button></span></div>`; }).join('') : '<p class="mut">Nenhum pedido no momento.</p>'}</div>
+      <span style="display:grid;gap:6px"><button class="btn sm" data-lib>Liberar</button><button class="btn g sm" data-rec>Recusar</button></span></div>`; }).join('') : '<p class="mut">Nenhum pedido no momento.</p>'}</div>
     <div class="card"><h3>Pessoas com acesso (${act.length})</h3>
     ${act.length ? act.map(a => `<div class="fi" style="grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;margin-top:10px" data-u="${esc(a.uid)}"><span>${who(a.uid)}</span>
       <span class="small">${a.papel === 'coordenacao' ? '<b>Coordenação</b> · vê e edita todas as turmas' : `<b>${esc(TN[a.ra] || a.ra)}</b> · RA ${esc(a.ra)}<br>${esc(turmas(a.ra))}`}<br>
@@ -841,7 +841,7 @@ $('#acBody').addEventListener('click', async e => {
     else if (k === 'criar') criar();
     else if (k === 'cadastro') cadastro();
     else if (k === 'espera') lockMsg('Cadastro enviado', 'Recebemos seu pedido. Assim que a Coordenação liberar, a plataforma abre nesta página, já com as suas turmas.');
-    else lockMsg('Acesso restrito ao e-mail institucional', 'Esta plataforma aceita somente contas @redebatista.edu.br. Você entrou como fulano@gmail.com.');
+    else lockMsg('Acesso suspenso', 'Fale com a Coordenação Pedagógica.');
     return; }
   const row = e.target.closest('[data-u]'); if (!row || !e.target.matches('button') || !ADMIN) return; const uid = row.dataset.u;
   try {
@@ -878,16 +878,15 @@ function startData() {
 }
 (async () => {
   lockMsg('Verificando seu acesso…');
-  if (!window.claude) return lockMsg(window.CBB_CONFIG ? 'Plataforma não configurada' : 'Acesso restrito', window.CBB_CONFIG ? 'Preencha o endereço e a chave do Supabase em config.js.' : 'Abra esta página pelo link do claude.ai, entrando com seu e-mail @redebatista.edu.br.');
+  if (!window.claude) return lockMsg(window.CBB_CONFIG ? 'Plataforma não configurada' : 'Acesso restrito', window.CBB_CONFIG ? 'Preencha o endereço e a chave do Supabase em config.js.' : 'Abra esta página pelo link do claude.ai.');
   if (window.CBB_AUTH && !(await CBB_AUTH.session())) return login();
   const [u, d] = await Promise.all([claude.use('user'), claude.use('db')]);
-  if (!u || !d) return lockMsg('Acesso restrito', 'Entre no claude.ai com seu e-mail @redebatista.edu.br e abra o link que a Coordenação compartilhou.');
+  if (!u || !d) return lockMsg('Acesso restrito', 'Entre no claude.ai e abra o link que a Coordenação compartilhou.');
   USER = u; db = d;
   const me = await u.me(); UID = me.id; EMAIL = String(me.email || '').toLowerCase(); OWNER = me.isOwner; NOMEMEU = me.name || '';
   ADMIN = OWNER || (me.canEdit && EMAIL === ANA);
-  IDOK = !!UID && (OWNER || ADMIN || DOM.test(EMAIL));
+  IDOK = !!UID;
   if (window.CBB_AUTH) {
-    if (!ADMIN && !DOM.test(EMAIL)) return lockMsg('Acesso restrito ao e-mail institucional', 'Esta plataforma aceita somente contas Microsoft @redebatista.edu.br.' + (EMAIL ? ' Você entrou como ' + EMAIL + '.' : ''));
     LOGIN = EMAIL; AUTHED = true; return proceed(); }
   if (UID && sess.ok()) { LOGIN = sess.login(); AUTHED = true; return proceed(); }
   login();
